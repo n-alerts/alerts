@@ -4,7 +4,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const show = (id) => {
-    for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== id;
+    for (const s of document.querySelectorAll("main > section.card")) s.hidden = s.id !== id;
   };
 
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -28,10 +28,44 @@
     const json = JSON.stringify({ endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } });
     return b64url(new TextEncoder().encode(json));
   }
-  function done(sub) {
+  function readHistory() {
+    return new Promise((resolve) => {
+      const req = indexedDB.open("alerts", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("history", { keyPath: "id", autoIncrement: true });
+      req.onerror = () => resolve([]);
+      req.onsuccess = () => {
+        const all = req.result.transaction("history").objectStore("history").getAll();
+        all.onsuccess = () => resolve(all.result.reverse());
+        all.onerror = () => resolve([]);
+      };
+    });
+  }
+  async function showHistory() {
+    const items = await readHistory();
+    const list = $("history-list");
+    list.textContent = "";
+    $("history-empty").hidden = items.length > 0;
+    for (const it of items) {
+      const el = document.createElement("div");
+      el.className = "alert";
+      const t = document.createElement("div"); t.className = "t"; t.textContent = it.title;
+      const w = document.createElement("div"); w.className = "w";
+      w.textContent = new Date(it.at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      const b = document.createElement("div"); b.className = "b"; b.textContent = it.body;
+      el.append(t, w, b);
+      list.append(el);
+    }
+    $("history").hidden = false;
+  }
+  function done(sub, fresh) {
+    if (fresh) $("code-box").open = true;
     $("code").value = codeFor(sub);
     show("done");
+    showHistory();
   }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !$("history").hidden) showHistory();
+  });
 
   async function start() {
     const key = (window.ALERTS_CONFIG || {}).publicKey || "";
@@ -52,7 +86,7 @@
         const perm = await Notification.requestPermission();
         if (perm !== "granted") throw new Error("Notifications weren't allowed. Allow them in Settings > Notifications > Alerts, then try again.");
         const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64url(key) });
-        done(s);
+        done(s, true);
       } catch (e) {
         $("enable-err").textContent = e.message || String(e);
         $("enable-err").hidden = false;

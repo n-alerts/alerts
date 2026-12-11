@@ -74,7 +74,8 @@
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
       return show(isIOS ? "install" : "unsupported");
     }
-    const reg = await navigator.serviceWorker.register("sw.js");
+    const reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+    reg.update().catch(() => {});
     await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
     if (sub && Notification.permission === "granted") return done(sub);
